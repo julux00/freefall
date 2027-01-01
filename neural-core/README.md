@@ -13,14 +13,14 @@ Sur Mac et Linux, écris `python3`. Si tu déplaces ce dossier, relance `install
 
 | Dans Claude Code | Dans le cerveau |
 |---|---|
-| Tu envoies un message | Onde depuis le noyau |
-| Lecture, recherche de fichiers | Zone bleue (à droite) |
-| Modification de fichiers | Zone violette (à gauche) |
-| Commande dans le terminal | Zone rose (en bas) |
-| Web, sous-agents, autres outils | Zone blanche (en haut) |
+| Tu envoies un message | Onde depuis l'orbe doré |
+| Lecture, recherche de fichiers | Neurones cyan |
+| Modification de fichiers | Neurones bleu vif |
+| Commande dans le terminal | Neurones orange |
+| Web, sous-agents, autres outils | Neurones blancs |
 | Sous-agent en cours | Comète en orbite |
-| Attend ton accord | Noyau orange |
-| Un outil échoue | Noyau rouge |
+| Attend ton accord | Orbe blanc |
+| Un outil échoue | Orbe rouge |
 
 Glisse pour tourner, molette ou pincement pour zoomer.
 
