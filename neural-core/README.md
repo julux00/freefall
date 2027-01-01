@@ -18,7 +18,7 @@ Sur Mac et Linux, écris `python3`. Si tu déplaces ce dossier, relance `install
 | Modification de fichiers | Crête de gauche, violette |
 | Commande dans le terminal | Crête du bas, rose |
 | Web, sous-agents, autres outils | Crête du haut, blanche |
-| Sous-agent en cours | Comète en orbite |
+| Sous-agent en cours | Le nuage bleu s'illumine et s'agite |
 | Attend ton accord | Noyau blanc |
 | Un outil échoue | Noyau rouge |
 
