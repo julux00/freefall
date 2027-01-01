@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Neural Core</title>
-<meta name="claude:search" content="Un hologramme 3D sur fond noir : un réseau de neurones bleu et organique autour d'un orbe doré qui tourne. Chaque zone s'allume selon ce que fait Claude Code : lire, écrire, lancer une commande, aller sur le web. On le fait tourner au doigt ou à la souris. Visualiseur, animation néon, réseau de neurones, activité en direct.">
+<meta name="claude:search" content="Un hologramme 3D sur fond noir : une grande sphère dorée de circuits et d'éclats, un tourbillon au centre et quatre crêtes de couleur. Chaque crête s'allume selon ce que fait Claude Code : lire, écrire, lancer une commande, aller sur le web. On le fait tourner au doigt ou à la souris. Visualiseur, animation néon, réseau de neurones, activité en direct.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box;min-width:0}
@@ -28,7 +28,7 @@ li b{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
-<canvas id="view" tabindex="0" role="img" aria-label="Cerveau 3D. Flèches pour tourner, plus et moins pour zoomer."></canvas>
+<canvas id="view" tabindex="0" role="img" aria-label="Hologramme 3D. Flèches pour tourner, plus et moins pour zoomer."></canvas>
 <header><h1>Neural Core</h1><button id="demo" type="button" aria-pressed="false">Voir la démo</button></header>
 <footer>
   <p id="state" aria-live="polite">Connexion…</p>
@@ -39,14 +39,15 @@ li b{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
 {
 const $ = id => document.getElementById(id);
 const ZONES = [
-  {name: 'Lecture',  rgb: [.1, .85, 1],  dir: [1, 0, 0]},
-  {name: 'Écriture', rgb: [.25, .4, 1],  dir: [-1, 0, 0]},
-  {name: 'Terminal', rgb: [1, .36, .08], dir: [0, -1.2, 0]},
-  {name: 'Web et outils', rgb: [.8, .9, 1], dir: [0, 1.2, 0]},
+  {name: 'Lecture',  rgb: [.05, .72, .95], dir: [1, 0, 0]},
+  {name: 'Écriture', rgb: [.42, .28, 1],   dir: [-1, 0, 0]},
+  {name: 'Terminal', rgb: [.95, .2, .8],   dir: [0, -1, 0]},
+  {name: 'Web et outils', rgb: [.78, .87, .95], dir: [0, 1, 0]},
 ];
 const CYAN = [.25, .85, 1], GOLD = [1, .56, .12], WHITE = [.95, .97, 1], RED = [1, .08, .08];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+// Ordre des crêtes : droite, gauche, bas, haut.
 $('zones').innerHTML = ZONES.map(z =>
   `<li style="--c:rgb(${z.rgb.map(v => v * 255 | 0)})"><i></i>${z.name} <b>0</b></li>`).join('');
 const rows = [...$('zones').children];
@@ -102,80 +103,85 @@ let seed = 7;
 const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
-const dirs = ZONES.map(z => z.dir);
-
-// Esprit bleu : des neurones, leurs branches au hasard, et des faisceaux qui les relient.
-const line = [], nodes = [];                // ligne : position, zone, graine, intensité
-function node(p) {
-  const scores = dirs.map(d => d[0] * p[0] + d[1] * p[1] + rnd() * .2);
-  nodes.push({p, zone: scores.indexOf(Math.max(...scores)), seed: rnd(), next: []});
-  return nodes.length - 1;
-}
-function link(i, j, w0, w1) {
-  const a = nodes[i], b = nodes[j];
-  a.next.push(j); b.next.push(i);
-  line.push(...a.p, a.zone, a.seed, w0, ...b.p, b.zone, b.seed, w1);
-}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sphere = () => { const y = rnd() * 2 - 1, a = rnd() * 6.2832, s = Math.sqrt(1 - y * y); return [s * Math.cos(a), y, s * Math.sin(a)]; };
-function grow(from, dir, steps, w) {
-  for (let i = steps; i > 0; i--) {
-    dir = norm(dir.map(v => v + (rnd() - .5) * .95));
-    const p = nodes[from].p, size = .022 + rnd() * .026, q = p.map((v, k) => v + dir[k] * size);
-    const r = Math.hypot(...q); if (r < .4) dir = norm(q);   // le noyau reste dégagé
-    const to = node(q); link(from, to, w, w * .86); w *= .86; from = to;
-    if (i > 3 && rnd() < .17) grow(from, norm(dir.map(v => v + (rnd() - .5) * 2)), i - 2, w);
-  }
-}
-const somas = [];
-for (let tries = 0; somas.length < 120 && tries < 9000; tries++) {
-  const d = sphere(), r = .5 + .5 * Math.sqrt(rnd()), lobe = 1 + .13 * Math.sin(3 * d[0] + 2) * Math.cos(4 * d[1] + 3 * d[2]);
-  const p = [d[0] * r * 1.02 * lobe, d[1] * r * .8 * lobe, d[2] * r * .88 * lobe];
-  if (somas.every(i => Math.hypot(...nodes[i].p.map((v, k) => v - p[k])) > .17)) somas.push(node(p));
-}
-for (const i of somas) for (let k = 0; k < 15; k++) grow(i, sphere(), 6 + rnd() * 8 | 0, .9);
-for (const i of somas) {
-  const near = somas.filter(j => j !== i).map(j => [Math.hypot(...nodes[i].p.map((v, k) => v - nodes[j].p[k])), j]).sort((a, b) => a[0] - b[0]);
-  const targets = [...near.slice(0, 3), near[8 + rnd() * 30 | 0]];
-  for (const [len, j] of targets) {
-    const a = nodes[i].p, b = nodes[j].p, bend = sphere().map(v => v * len * .22), strands = len < .5 ? 5 : 3;
-    for (let t = 0; t < strands; t++) {
-      const off = sphere().map(v => v * .035), phase = rnd() * 6; let from = i;
-      for (let k = 1; k <= 14; k++) {
-        const u = k / 14, arch = Math.sin(u * Math.PI);
-        let q = a.map((v, c) => v + (b[c] - v) * u + bend[c] * arch + off[c] * arch * (1 + Math.sin(u * 9 + phase)));
-        const r = Math.hypot(...q); if (r < .42) q = q.map(v => v * .42 / (r || 1));
-        const to = k === 14 ? j : node(q); link(from, to, .5, .5); from = to;
-      }
-    }
-  }
-}
-// Un fil courbe du noyau vers un neurone.
-const fiber = (n, t) => {
-  const b = Math.sin(t * Math.PI) * .09, r = Math.hypot(...n.p), s = (.3 + (r - .3) * t) / r;
-  return [n.p[0] * s + b * Math.sin(n.seed * 40), n.p[1] * s + b * Math.cos(n.seed * 55), n.p[2] * s + b * Math.sin(n.seed * 70)];
-};
-for (const i of somas) for (let k = 0; k < 9; k++) {
-  const n = nodes[i]; line.push(...fiber(n, k / 9), n.zone, n.seed, .6, ...fiber(n, (k + 1) / 9), n.zone, n.seed, .6);
-}
-const byZone = ZONES.map((_, z) => somas.filter(i => nodes[i].zone === z));
-
-// Orbe doré : des coquilles d'arcs, de repères et de blocs, chacune avec sa propre rotation.
-const gold = [];                            // position, coquille, graine, intensité
 const polar = (r, lat, lon) => [r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.sin(lon)];
-[.1, .15, .195, .235, .27, .3].forEach((r, shell) => {
-  const seg = (a, b, w, seed = rnd()) => gold.push(...a, shell, seed, w, ...b, shell, seed, w);
-  const arc = (r, lat, lon, len, w) => { const n = Math.ceil(len / .09), seed = rnd();
-    for (let i = 0; i < n; i++) seg(polar(r, lat, lon + len * i / n), polar(r, lat, lon + len * (i + 1) / n), w, seed); };
-  for (let i = -6; i <= 6; i++) for (let k = 0; k < 3; k++) arc(r, i * .22, rnd() * 6.28, .3 + rnd() * 1.7, .25 + rnd() * .6);
-  for (let i = 0; i < 40; i++) {
-    const lat = (rnd() - .5) * 2.7, lon = rnd() * 6.28, h = .03 + rnd() * .09, out = r + .01 + rnd() * .025;
-    seg(polar(r, lat, lon), polar(out, lat, lon), .8);                                       // repère
-    if (i % 2) { arc(r, lat, lon, h * 2, .9); arc(r, lat + h, lon, h * 2, .9);               // bloc
-      seg(polar(r, lat, lon), polar(r, lat + h, lon), .9); seg(polar(r, lat, lon + h * 2), polar(r, lat + h, lon + h * 2), .9); }
-    else for (let k = 0; k < 5; k++) seg(polar(r, lat + h * k, lon), polar(r, lat + h * (k + 1), lon), .5);
+const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+// Chaque trait : position, zone (-1 : doré), graine, intensité, couche. Chaque couche tourne à sa vitesse.
+const line = [];
+const seg = (a, b, w, layer, zone = -1, seed = rnd()) => line.push(...a, zone, seed, w, layer, ...b, zone, seed, w, layer);
+function path(n, at, w, layer, zone = -1) { const seed = rnd(); let a = at(0);
+  for (let i = 1; i <= n; i++) { const b = at(i / n); seg(a, b, w, layer, zone, seed); a = b; } }
+function ring(r, normal, start, len, w, layer, rough = 0) {
+  const n = norm(normal), u = norm(cross(n, [.3, .9, .1])), v = cross(n, u), ph = rnd() * 6;
+  path(Math.ceil(len * (rough ? 42 : 12)), t => {
+    const a = start + len * t, k = r + rough * (Math.sin(a * 17 + ph) * .4 + Math.sin(a * 41 + ph * 3) * .35 + (rnd() - .5) * .9);
+    return u.map((x, i) => (x * Math.cos(a) + v[i] * Math.sin(a)) * k); }, w, layer);
+}
+// Tourbillon central, puis grands rubans en croissant.
+for (let i = 0; i < 34; i++) ring(.045 + rnd() * .085, [rnd() - .5, rnd() - .5, 1.2], rnd() * 6.28, 3 + rnd() * 3, .6, 1);
+for (const [r, normal, start, len, width] of [[.2, [.3, .4, 1], 2, 4.4, .05], [.36, [-.5, .35, 1], 1, 4.3, .07], [.47, [.55, .25, 1], 3.4, 3.9, .075], [.3, [.1, 1, .5], 0, 4, .05]]) {
+  const n = norm(normal), u = norm(cross(n, [.3, .9, .1])), v = cross(n, u);
+  for (let k = 0; k < 54; k++) { const o = rnd() * 2 - 1, z = rnd() * 2 - 1;
+    path(56, t => { const a = start + len * t, e = Math.sin(t * Math.PI) ** .7 * width, q = r * (1 - .14 * t) + o * e;
+      return u.map((x, i) => (x * Math.cos(a) + v[i] * Math.sin(a)) * q + n[i] * z * e); }, .15, 2); }
+}
+// Coquille intermédiaire et circuits intérieurs.
+for (let i = 0; i < 70; i++) ring(.5 + rnd() * .12, sphere(), rnd() * 6.28, .3 + rnd() * 1.1, .35, 3);
+for (let i = 0; i < 420; i++) {
+  const d = norm([rnd() < .5 ? -1 : 1, (rnd() - .5) * .8, (rnd() - .5) * 1.3]), a = .14 + rnd() * .5;
+  seg(d.map(v => v * a), d.map((v, k) => v * (a + .05 + rnd() * .2) * (k ? .96 : 1)), .25 + rnd() * .5, 0);
+}
+for (let i = 0; i < 34; i++) {               // grilles
+  const c = sphere().map(v => v * (.3 + rnd() * .38)), h = .03 + rnd() * .06, flat = rnd() < .5;
+  for (let k = 0; k < 15; k++) { const o = (k - 7) * .011;
+    flat ? seg([c[0] - h, c[1] + o, c[2]], [c[0] + h, c[1] + o, c[2]], .35, 0) : seg([c[0] + o, c[1] - h, c[2]], [c[0] + o, c[1] + h, c[2]], .35, 0); }
+}
+// Grande coquille : contour déchiqueté, éclats, circuits à angle droit.
+for (let i = 0; i < 26; i++) ring(.77 + rnd() * .06, [(rnd() - .5) * .75, (rnd() - .5) * .75, 1], rnd() * 6.28, 2.5 + rnd() * 3.7, .42, 0, .038);
+for (let i = 0; i < 2600; i++) {
+  const lat = Math.asin(rnd() * 2 - 1), lon = rnd() * 6.28, r = .74 + rnd() * .1, l = .02 + rnd() * .07;
+  path(2, t => polar(r, lat + l * .3 * t, lon + l * t / Math.max(.3, Math.cos(lat))), .15 + 1.15 * rnd() ** 3, 4);
+}
+for (let i = 0; i < 300; i++) {
+  let lat = Math.asin(rnd() * 1.9 - .95), lon = rnd() * 6.28; const r = .76 + rnd() * .07;
+  for (let k = 0; k < 9; k++) { const was = polar(r, lat, lon), d = (rnd() - .5) * .13;
+    if (k % 2) lat += d; else lon += d / Math.max(.3, Math.cos(lat)); seg(was, polar(r, lat, lon), .4, 4); }
+}
+// Quatre crêtes : haut, bas, gauche, droite.
+const nodes = [], sparks = [], byZone = [];
+ZONES.forEach(({dir}, zone) => {
+  const mid = Math.atan2(dir[1], dir[0]);
+  const at = (r, a, t) => [r * Math.cos(mid + a) * Math.cos(t), r * Math.sin(mid + a) * Math.cos(t), r * Math.sin(t)];
+  const top = a => 1.13 - .22 * a * a;       // la crête est plus haute au milieu
+  for (let k = 0; k < 9; k++) {              // arêtes brisées, interrompues
+    const t = (rnd() - .5) * .42, level = [0, 0, -.015, -.1, -.19][k % 5], ph = rnd() * 6;
+    for (let from = -.66 + rnd() * .2; from < .6;) { const to = Math.min(.66, from + .2 + rnd() * .55), a0 = from;
+      path(Math.ceil((to - a0) * 46), u => { const a = a0 + (to - a0) * u; return at(top(a) + level + .01 * Math.sign(Math.sin(a * 19 + ph)) * (k % 2) + .005 * (rnd() - .5), a, t); }, .5 + rnd() * .6, 0, zone);
+      from = to + .03 + rnd() * .14; }
+  }
+  for (let i = 0; i < 30; i++) {             // rayons pointillés, groupés au hasard
+    const a = (rnd() < .5 ? [-.5, -.17, .22, .47][i % 4] + (rnd() - .5) * .13 : (rnd() - .5) * 1.25), t = (rnd() - .5) * .45;
+    const r1 = top(a) + (rnd() < .35 ? rnd() * .1 : 0), r0 = .82 + rnd() * .1;
+    for (const o of rnd() < .5 ? [-.008, .008] : [0]) for (let r = r0; r < r1;) { const l = .012 + rnd() * .05; seg(at(r, a + o, t), at(Math.min(r1, r + l), a + o, t), .6 + rnd() * .6, 0, zone); r += l + .01; }
+    if (rnd() < .7) { const r = .9 + rnd() * .22, l = .03 + rnd() * .09; seg(at(r, a, t), at(r, a + l, t), 1, 0, zone); seg(at(r, a + l, t), at(r - .04, a + l, t), 1, 0, zone); }
+  }
+  for (let i = 0; i < 150; i++) {            // éclats
+    const a = (rnd() - .5) * 1.3, t = (rnd() - .5) * .6, r = .86 + rnd() * (top(a) - .86), l = .01 + rnd() * .04;
+    rnd() < .5 ? seg(at(r, a, t), at(r, a + l, t), 1, 0, zone) : seg(at(r, a, t), at(r + l, a, t), 1, 0, zone);
+  }
+  const first = nodes.length; byZone.push([]);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
+    const a = (i - 4) * .12, id = nodes.length, next = [];
+    for (const [ok, step] of [[i, -9], [i < 8, 9], [j, -3], [j < 2, 3], [k, -1], [k < 2, 1]]) if (ok) next.push(id + step);
+    nodes.push({p: at(.84 + (top(a) - .84) * j / 2, a, (k - 1) * .3), zone, seed: rnd(), next}); byZone[zone].push(id);
+    if (rnd() < .34) sparks.push({p: nodes[id].p, zone, seed: rnd()});
   }
 });
-for (let i = 0; i < 150; i++) { const d = sphere(), r = .12 + rnd() * .2, q = rnd(); gold.push(0, 0, 0, 0, q, .5, ...d.map(v => v * r), 0, q, .05); }
+for (let i = 0; i < 260; i++) sparks.push({p: sphere().map(v => v * (rnd() < .75 ? .74 + rnd() * .1 : .2 + rnd() * .5)), zone: -1, seed: rnd()});
+const fiber = (n, t) => { const a = (1 - t) * (n.seed - .5) * 1.6, r = .1 + .9 * t, c = Math.cos(a), s = Math.sin(a);   // du noyau vers la crête, en spirale
+  return [(n.p[0] * c - n.p[1] * s) * r, (n.p[0] * s + n.p[1] * c) * r, n.p[2] * r]; };
 
 // Impulsions : du noyau vers la zone, puis de neurone en neurone.
 const pulses = [];
@@ -187,27 +193,39 @@ function burst(zone, count) {
 }
 
 // ---------- WebGL ----------
-const canvas = $('view'), gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
+const canvas = $('view'), gl = canvas.getContext('webgl2', {antialias: false, alpha: false});
 const ZONE_GLSL = `uniform vec4 uAct; uniform vec4 uWave[8]; uniform float uTime, uEnergy;
 const vec3 C[4] = vec3[4](${ZONES.map(z => `vec3(${z.rgb.map(v => v.toFixed(3))})`)});
 float lit(vec3 p, float zone){ float r = length(p), s = 0.;
   for(int i=0;i<8;i++){ float hit = uWave[i].y < 0. || abs(uWave[i].y - zone) < .5 ? 1. : .12, d = (r - uWave[i].x) * 7.;
     s += uWave[i].z * hit * exp(-d*d); } return s; }`;
 const SHADERS = {
-  line: [`layout(location=0) in vec3 p; layout(location=1) in vec3 m; uniform mat4 uM; uniform float uDist; out vec3 c; ${ZONE_GLSL}
-    void main(){ gl_Position = uM * vec4(p,1.); int z = int(m.x + .5); float r = length(p), w = lit(p, m.x);
-      float fade = clamp(1.25 - (gl_Position.w - uDist) * .75, .22, 2.), breath = .75 + .25 * sin(uTime * 1.3 + m.y * 6.28);
-      vec3 rest = mix(vec3(.02,.16,.72), vec3(.12,.62,1.), smoothstep(.25, 1., m.y * .6 + .5 * smoothstep(1.1, .45, r)));
-      rest = mix(vec3(1.,.5,.1), rest, smoothstep(.33, .5, r));
-      c = m.z * fade * (rest * (.42 * breath + .12 * uEnergy) + C[z] * (.8 * uAct[z] + .7 * w)) + vec3(.2) * w * w * m.z; }`,
+  line: [`layout(location=0) in vec3 p; layout(location=1) in vec4 m; uniform mat4 uM; uniform float uDist; uniform vec3 uColor; out vec3 c; ${ZONE_GLSL}
+    const vec3 D[4] = vec3[4](${ZONES.map(z => `vec3(${z.dir.map(v => v.toFixed(1))})`)});
+    vec3 turn(vec3 v, vec3 k, float a){ return v*cos(a) + cross(k,v)*sin(a) + k*dot(k,v)*(1.-cos(a)); }
+    void main(){ vec3 q = p; float t = uTime;
+      if(m.w == 1.) q = turn(p, normalize(vec3(.2,.1,1.)), t*.9) * (1. + .08*uEnergy*sin(t*2.4));
+      if(m.w == 2.) q = turn(p, normalize(vec3(-.15,.25,1.)), t*.22);
+      if(m.w == 3.) q = turn(p, normalize(vec3(.3,1.,.1)), -t*.2);
+      if(m.w == 4.) q = turn(p, normalize(vec3(.15,1.,0.)), t*.07);
+      gl_Position = uM * vec4(q,1.);
+      float fade = clamp(1. - (gl_Position.w - uDist) * .6, .25, 1.8), blink = .6 + .4 * sin(t*(.6 + 4.*m.y) + m.y*50.);
+      vec3 sun = mix(vec3(1.,.24,.02), vec3(1.,.62,.16), m.y), col;
+      if(m.x < -.5){ vec3 own = m.w == 1. || m.w == 2. ? uColor * 1.1 : sun;
+        col = own * (.3 + .22*blink + .3*uEnergy + .5*lit(q, 9.));
+        for(int i=0;i<4;i++) col += C[i] * uAct[i] * .75 * pow(max(0., dot(normalize(q), D[i])), 5.) * smoothstep(.3, .8, length(q));
+      } else { int z = int(m.x + .5); float w = lit(q, m.x);
+        col = mix(C[z], sun, .8 * smoothstep(.98, .82, length(q))) * (.34 + .2*blink + .1*uEnergy + .8*uAct[z]*(.6 + .6*blink) + .8*w) + vec3(.25)*w*w; }
+      c = col * m.z * fade; }`,
     `in vec3 c; out vec4 o; void main(){ o = vec4(c,1.); }`],
-  gold: [`layout(location=0) in vec3 p; layout(location=1) in vec3 m; uniform mat4 uM; uniform float uTime, uEnergy; uniform vec3 uColor; out vec3 c;
-    void main(){ float side = mod(m.x, 2.) * 2. - 1., a = uTime * side * (.12 + .05 * m.x), b = side * (.3 + m.x * .35);
-      vec3 q = vec3(p.x*cos(a) - p.z*sin(a), p.y, p.x*sin(a) + p.z*cos(a)); q = vec3(q.x*cos(b) - q.y*sin(b), q.x*sin(b) + q.y*cos(b), q.z);
-      q *= 1. + .05 * uEnergy * sin(uTime * 2.2 + m.x * .9); gl_Position = uM * vec4(q, 1.);
-      float blink = .55 + .45 * sin(uTime * (1. + 5. * m.y) + m.y * 40.);
-      c = uColor * m.z * (.3 + .55 * uEnergy * blink + .2 * blink); }`,
-    `in vec3 c; out vec4 o; void main(){ o = vec4(c,1.); }`],
+  final: [`layout(location=0) in vec2 p; out vec2 v; void main(){ v = p*.5 + .5; gl_Position = vec4(p,0.,1.); }`,
+    `in vec2 v; out vec4 o; uniform sampler2D uTex;
+    vec3 blur(float l){ vec2 s = exp2(l) / vec2(textureSize(uTex,0)); vec3 c = vec3(0);
+      for(int x=-1;x<2;x++) for(int y=-1;y<2;y++) c += textureLod(uTex, v + vec2(x,y)*s*.75, l).rgb * (x==0?2.:1.) * (y==0?2.:1.) / 16.;
+      return c; }
+    void main(){ vec3 c = textureLod(uTex, v, 0.).rgb + blur(1.)*.4 + blur(2.)*.38 + blur(3.)*.34 + blur(4.)*.3 + blur(5.)*.26 + blur(6.)*.2;
+      c += vec3(.016,.013,.04) * smoothstep(1., .1, length(v - .5));
+      o = vec4(1. - exp(-c*1.15), 1.); }`],
   dot: [`layout(location=0) in vec3 p; layout(location=1) in vec4 m; uniform mat4 uM; uniform float uSize; out vec3 c;
     void main(){ gl_Position = uM * vec4(p,1.); gl_PointSize = m.w * uSize / gl_Position.w; c = m.rgb; }`,
     `in vec3 c; out vec4 o; void main(){ float d = length(gl_PointCoord - .5) * 2.;
@@ -215,10 +233,8 @@ const SHADERS = {
   core: [`layout(location=0) in vec2 p; uniform vec2 uAt, uScale; out vec2 v;
     void main(){ v = p; gl_Position = vec4(uAt + p * uScale, 0., 1.); }`,
     `in vec2 v; out vec4 o; uniform vec3 uColor; uniform float uTime, uEnergy;
-    void main(){ float d = length(v), e = uEnergy, edge = smoothstep(1., .5, d);
-      float beat = .9 + .1 * sin(uTime * 2.4);
-      vec3 warm = uColor * (exp(-d * 5.) * (.22 + .4 * e) + exp(-d * 26.) * .9) * beat + vec3(.8) * exp(-d * 60.);
-      o = vec4((warm + vec3(.01,.05,.16) * exp(-d * 2.2) * (.6 + e)) * edge, 1.); }`],
+    void main(){ float d = length(v), e = uEnergy, beat = .9 + .1 * sin(uTime * 2.4);
+      o = vec4(uColor * (exp(-d * 6.) * (.14 + .2 * e) + exp(-d * 22.) * .7) * beat * smoothstep(1., .5, d), 1.); }`],
 };
 function program([vs, fs]) {
   const p = gl.createProgram();
@@ -236,19 +252,32 @@ function mesh(data, sizes, usage) {
   sizes.reduce((off, n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, off); return off + n * 4; }, 0);
   return {vao, buf};
 }
-let P, lines, orb, dots, quad;
-const lineData = new Float32Array(line), goldData = new Float32Array(gold), dotData = new Float32Array(1200 * 7);
+let P, lines, dots, quad, target;
+const lineData = new Float32Array(line), dotData = new Float32Array(1200 * 7);
 function setup() {
   P = Object.fromEntries(Object.entries(SHADERS).map(([k, s]) => [k, program(s)]));
-  lines = mesh(lineData, [3, 3], gl.STATIC_DRAW);
-  orb = mesh(goldData, [3, 3], gl.STATIC_DRAW);
+  lines = mesh(lineData, [3, 4], gl.STATIC_DRAW); target = null;
   dots = mesh(dotData, [3, 4], gl.DYNAMIC_DRAW);
   quad = mesh(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), [2], gl.STATIC_DRAW);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(.003, .007, .025, 1);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 1);
+}
+
+// La scène est dessinée dans une texture : ses versions réduites servent de halo.
+function makeTarget(w, h) {
+  if (target) { gl.deleteTexture(target.tex); gl.deleteRenderbuffer(target.rb); gl.deleteFramebuffer(target.draw); gl.deleteFramebuffer(target.read); }
+  const tex = gl.createTexture(), rb = gl.createRenderbuffer(), draw = gl.createFramebuffer(), read = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), gl.RGBA8, w, h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, draw); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, read); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  target = {w, h, tex, rb, draw, read};
 }
 
 // ---------- Caméra ----------
-let yaw = 0, pitch = .18, zoom = 1, spin = 0, clock = 0, last = 0;
+let yaw = 0, pitch = .1, zoom = 1, spin = 0, clock = 0, last = 0;
 const fingers = new Map();
 const setZoom = z => zoom = Math.min(2.4, Math.max(.6, z));
 const turn = (dx, dy) => { yaw += dx; pitch = Math.min(1.3, Math.max(-1.3, pitch + dy)); };
@@ -285,10 +314,11 @@ function frame(ms) {
 
   const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-  gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT);
-  if (!fingers.size) { spin *= Math.exp(-dt * 3); yaw += spin * dt * 30 + (calm.matches ? 0 : dt * (.09 + .1 * energy)); }
+  if (!target || target.w !== W || target.h !== H) makeTarget(W, H);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.draw); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!fingers.size) { spin *= Math.exp(-dt * 3); yaw += spin * dt * 30 + (calm.matches ? 0 : dt * .07 * Math.cos(clock * .22)); }
 
-  const asp = W / H, f = 2.05, dist = 3.2 * Math.max(1, .72 / asp) / zoom, lift = .17;
+  const asp = W / H, f = 2.05, dist = 3.5 * Math.max(1, .73 / asp) / zoom, lift = .17;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch), near = .05, far = 30;
   const R = [[cy, 0, sy], [sx * sy, cx, -sx * cy], [-cx * sy, sx, cx * cy]];
   const M = new Float32Array(16);
@@ -304,11 +334,8 @@ function frame(ms) {
   const wv = new Float32Array(32);
   waves.forEach((w, i) => wv.set([w.t, w.zone, w.strength * Math.max(0, 1 - w.t / 1.7), 0], i * 4));
   gl.uniform4fv(P.line.u('uWave'), wv);
-  gl.bindVertexArray(lines.vao); gl.drawArrays(gl.LINES, 0, lineData.length / 6);
-
-  gl.useProgram(P.gold.p); gl.uniformMatrix4fv(P.gold.u('uM'), false, M); gl.uniform3fv(P.gold.u('uColor'), core);
-  gl.uniform1f(P.gold.u('uTime'), clock); gl.uniform1f(P.gold.u('uEnergy'), energy);
-  gl.bindVertexArray(orb.vao); gl.drawArrays(gl.LINES, 0, goldData.length / 6);
+  gl.uniform3fv(P.line.u('uColor'), core);
+  gl.bindVertexArray(lines.vao); gl.drawArrays(gl.LINES, 0, lineData.length / 7);
 
   let n = 0;
   const dot = (p, rgb, k, size) => { if (n < 1200) dotData.set([...p, rgb[0] * k, rgb[1] * k, rgb[2] * k, size], n++ * 7); };
@@ -323,9 +350,9 @@ function frame(ms) {
     dot(a ? a.map((v, k) => v + (end.p[k] - v) * s.t) : fiber(end, s.t), s.rgb, .9, .05);
     if (!a) dot(fiber(end, Math.max(0, s.t - .05)), s.rgb, .4, .035);
   }
-  for (const i of somas) {                                  // corps des neurones
-    const s = nodes[i], b = .3 + .5 * Math.pow(.5 + .5 * Math.sin(clock * (.5 + s.seed) + s.seed * 50), 3) + .6 * act[s.zone];
-    dot(s.p, act[s.zone] > .25 ? ZONES[s.zone].rgb : [.2, .6, 1], b, .035 + .03 * b);
+  for (const s of sparks) {                                  // points brillants
+    const on = s.zone < 0 ? 0 : act[s.zone], b = (.25 + .6 * Math.pow(.5 + .5 * Math.sin(clock * (.6 + s.seed * 2) + s.seed * 50), 3) + .5 * on) * (.7 + .5 * energy);
+    dot(s.p, s.zone < 0 ? [1, .6, .18] : ZONES[s.zone].rgb, b, .018 + .022 * b);
   }
   for (const phase of agents.values())                       // sous-agents en orbite
     for (let k = 0; k < 14; k++) { const a = phase + clock * .9 - k * .05, tilt = Math.sin(phase * 3) * .6;
@@ -338,6 +365,11 @@ function frame(ms) {
   gl.useProgram(P.core.p); gl.uniform2f(P.core.u('uAt'), 0, lift); gl.uniform2f(P.core.u('uScale'), size / asp, size);
   gl.uniform3fv(P.core.u('uColor'), core); gl.uniform1f(P.core.u('uTime'), clock); gl.uniform1f(P.core.u('uEnergy'), energy);
   gl.bindVertexArray(quad.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.draw); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.read);
+  gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, target.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(P.final.p); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 // ---------- Démo et direct ----------

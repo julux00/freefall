@@ -1,6 +1,6 @@
 # Neural Core
 
-Un cerveau 3D qui réagit en direct aux actions de Claude Code. Il montre des événements (fichier lu, commande lancée…), pas les pensées de Claude.
+Un hologramme 3D qui réagit en direct aux actions de Claude Code. Il montre des événements (fichier lu, commande lancée…), pas les pensées de Claude.
 
 Il faut Python 3.9 ou plus, et Claude Code sur le même ordinateur. Rien d'autre à installer.
 
@@ -11,16 +11,16 @@ python neural_core.py start      # ouvre http://127.0.0.1:4747
 
 Sur Mac et Linux, écris `python3`. Si tu déplaces ce dossier, relance `install`.
 
-| Dans Claude Code | Dans le cerveau |
+| Dans Claude Code | Dans l'hologramme |
 |---|---|
-| Tu envoies un message | Onde depuis l'orbe doré |
-| Lecture, recherche de fichiers | Neurones cyan |
-| Modification de fichiers | Neurones bleu vif |
-| Commande dans le terminal | Neurones orange |
-| Web, sous-agents, autres outils | Neurones blancs |
+| Tu envoies un message | Onde depuis le noyau |
+| Lecture, recherche de fichiers | Crête de droite, bleue |
+| Modification de fichiers | Crête de gauche, violette |
+| Commande dans le terminal | Crête du bas, rose |
+| Web, sous-agents, autres outils | Crête du haut, blanche |
 | Sous-agent en cours | Comète en orbite |
-| Attend ton accord | Orbe blanc |
-| Un outil échoue | Orbe rouge |
+| Attend ton accord | Noyau blanc |
+| Un outil échoue | Noyau rouge |
 
 Glisse pour tourner, molette ou pincement pour zoomer.
 
