@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Neural Core</title>
+<meta name="claude:search" content="Un cerveau 3D fait de filaments lumineux sur fond noir, avec un anneau d'énergie au centre. Chaque zone s'allume selon ce que fait Claude Code : lire, écrire, lancer une commande, aller sur le web. On le fait tourner au doigt ou à la souris. Visualiseur, animation néon, réseau de neurones, activité en direct.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#010207;color:#eaf6ff;color-scheme:dark;font:16px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:2px solid #5fe3ff;outline-offset:-4px}
+header,footer{position:fixed;left:0;right:0;padding:20px clamp(16px,3vw,36px);pointer-events:none}
+header{top:0;display:flex;justify-content:space-between;align-items:center;gap:16px}
+h1{margin:0;font-size:20px;font-weight:600}
+button{pointer-events:auto;min-height:44px;padding:0 18px;border:1px solid #2c4a63;border-radius:22px;background:#06101bcc;color:inherit;font:inherit;cursor:pointer}
+button:hover{border-color:#5fe3ff}
+button:focus-visible{outline:2px solid #5fe3ff;outline-offset:3px}
+footer{bottom:0;background:linear-gradient(#0000,#010207 65%);padding-top:60px}
+#state{margin:0;font-size:clamp(28px,5vw,48px);line-height:1.05;font-weight:600;overflow-wrap:anywhere}
+#detail{margin:8px 0 18px;min-height:1.4em;color:#9db6c9}
+ul{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding:0;list-style:none;font-size:14px}
+li{display:flex;align-items:center;gap:8px;color:#b9ccda}
+li i{width:10px;height:10px;border-radius:50%;background:var(--c);opacity:calc(.4 + var(--a,0)*.6);box-shadow:0 0 calc(var(--a,0)*16px) var(--c)}
+li b{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="Cerveau 3D. Flèches pour tourner, plus et moins pour zoomer."></canvas>
+<header><h1>Neural Core</h1><button id="demo" type="button" aria-pressed="false">Voir la démo</button></header>
+<footer>
+  <p id="state" aria-live="polite">Connexion…</p>
+  <p id="detail"></p>
+  <ul id="zones"></ul>
+</footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const ZONES = [
+  {name: 'Lecture',  rgb: [.05, .72, .95], dir: [0, .15, -1]},
+  {name: 'Écriture', rgb: [.42, .28, 1],   dir: [0, .25, 1]},
+  {name: 'Terminal', rgb: [.88, .25, .85], dir: [0, -1, .15]},
+  {name: 'Web et outils', rgb: [.78, .85, .9], dir: [0, 1, 0]},
+];
+const CYAN = [.25, .85, 1], AMBER = [1, .62, .12], RED = [1, .16, .2];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+$('zones').innerHTML = ZONES.map(z =>
+  `<li style="--c:rgb(${z.rgb.map(v => v * 255 | 0)})"><i></i>${z.name} <b>0</b></li>`).join('');
+const rows = [...$('zones').children];
+
+// ---------- Activité ----------
+const act = [0, 0, 0, 0], counts = [0, 0, 0, 0];
+let energy = .15, goal = .15, core = [...CYAN], coreGoal = CYAN, waves = [], quietAt = 0;
+const running = new Map();   // outils en cours : id -> zone
+const agents = new Map();    // sous-agents en cours : id -> phase de l'orbite
+
+function zoneOf(tool) {
+  if (/^(Read|Glob|Grep|LS|NotebookRead|LSP)$/.test(tool)) return 0;
+  if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(tool)) return 1;
+  if (/^(Bash|BashOutput|PowerShell|KillShell|Monitor)$/.test(tool)) return 2;
+  return 3;
+}
+const VERBS = {Read: 'Lit', Edit: 'Modifie', MultiEdit: 'Modifie', Write: 'Écrit', NotebookEdit: 'Modifie',
+  Glob: 'Cherche des fichiers', Grep: 'Cherche dans le code', Bash: 'Lance une commande', PowerShell: 'Lance une commande',
+  WebFetch: 'Lit une page web', WebSearch: 'Cherche sur le web', Agent: 'Lance un sous-agent', Task: 'Lance un sous-agent'};
+
+function say(state, detail = '') { $('state').textContent = state; $('detail').textContent = detail; }
+function wave(zone, strength = 1) { waves.push({t: 0, zone, strength}); if (waves.length > 8) waves.shift(); }
+function mood(level, color = CYAN) { goal = level; coreGoal = color; }
+
+function react(e) {
+  const tool = String(e.tool || ''), zone = zoneOf(tool), key = e.id || tool;
+  quietAt = 0;
+  switch (e.event) {
+  case 'SessionStart': say('Session ouverte'); mood(.3); wave(-1, .8); break;
+  case 'UserPromptSubmit': say('Réfléchit', 'Message reçu'); mood(.8); wave(-1, 1.5); burst(-1, 50); break;
+  case 'PreToolUse': {
+    const verb = VERBS[tool] || 'Utilise un outil';
+    say(e.file ? `${verb} ${e.file}` : verb, tool.startsWith('mcp__') ? tool.slice(5).replace(/__/g, ' · ') : tool);
+    running.set(key, zone); act[zone] = 1; counts[zone]++; rows[zone].querySelector('b').textContent = counts[zone];
+    mood(1); wave(zone, 1.3); burst(zone, 45); break;
+  }
+  case 'PostToolUse':
+    running.delete(key); wave(zone, .5); mood(.75); if (!running.size) say('Réfléchit', `${tool} terminé`); break;
+  case 'PostToolUseFailure':
+    running.delete(key); act[zone] = 1; mood(.9, RED); wave(-1, 1.3); say('Un outil a échoué', tool); break;
+  case 'PermissionRequest': mood(.6, AMBER); wave(-1, .9); say('Attend ton accord', tool); break;
+  case 'SubagentStart': agents.set(e.agent || key, Math.random() * 6.28); wave(-1, .9);
+    say('Un sous-agent travaille', agents.size > 1 ? `${agents.size} en parallèle` : ''); break;
+  case 'SubagentStop': agents.delete(e.agent || key); wave(-1, .6); break;
+  case 'PreCompact': say('Résume la conversation'); mood(.9); wave(-1, 1.5); break;
+  case 'Stop': running.clear(); say('Terminé', 'À toi de jouer'); mood(.3); wave(-1, 1.6); quietAt = clock + 12; break;
+  case 'SessionEnd': running.clear(); agents.clear(); say('Session fermée'); mood(.1); break;
+  }
+}
+
+// ---------- Géométrie ----------
+let seed = 7;
+const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+const dirs = ZONES.map(z => norm(z.dir));
+
+// Un point du cortex : deux hémisphères plissés, plus hauts à l'arrière, dessous aplati.
+function cortex(d, depth) {
+  const [x, y, z] = d, side = x < 0 ? -1 : 1;
+  const fold = Math.sin(9 * z + 4 * Math.sin(5 * y + side)) * Math.sin(8 * y + 3 * Math.sin(6 * z));
+  const r = depth * (1 + .05 * fold);
+  let py = y * .78 * r;
+  if (y < 0) py *= .68 + .12 * Math.cos(3 * z);
+  return [x * .66 * r + side * .05, py + .08 * (1 - z * z) * r, z * 1.02 * r];
+}
+const nodes = [];
+for (let i = 0; i < 3000; i++) {
+  const y = rnd() * 2 - 1, a = rnd() * 6.2832, s = Math.sqrt(1 - y * y), d = [s * Math.cos(a), y, s * Math.sin(a)];
+  nodes.push({p: cortex(d, rnd() < .72 ? 1 - rnd() * .05 : .45 + rnd() * .5), d});
+}
+for (let i = 0; i < 330; i++) {            // cervelet
+  const y = rnd() * 2 - 1, a = rnd() * 6.2832, s = Math.sqrt(1 - y * y), r = .9 + rnd() * .1;
+  nodes.push({p: [s * Math.cos(a) * .4 * r, -.5 + y * .2 * r, -.62 + s * Math.sin(a) * .27 * r], d: [0, -.2, -1]});
+}
+for (let i = 0; i < 130; i++) {            // tronc cérébral
+  const t = rnd(), a = rnd() * 6.2832;
+  nodes.push({p: [Math.cos(a) * (.11 - .04 * t), -.42 - .6 * t, -.25 - .14 * t + Math.sin(a) * (.11 - .04 * t)], d: [0, -1, 0]});
+}
+for (const n of nodes) {
+  const scores = dirs.map(d => d[0] * n.d[0] + d[1] * n.d[1] + d[2] * n.d[2] + rnd() * .16);
+  n.zone = scores.indexOf(Math.max(...scores)); n.next = []; n.seed = rnd();
+}
+const line = [];                            // x y z, zone, graine, intensité
+const put = (p, n, w) => line.push(...p, n.zone, n.seed, w);
+const cell = .16, grid = new Map(), at = p => p.map(v => Math.floor(v / cell));
+nodes.forEach((n, i) => { const k = at(n.p).join(); grid.has(k) ? grid.get(k).push(i) : grid.set(k, [i]); });
+nodes.forEach((n, i) => {
+  const [cx, cy, cz] = at(n.p), near = [];
+  for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++)
+    for (const j of grid.get([cx + x, cy + y, cz + z].join()) || []) if (j !== i) {
+      const q = nodes[j].p; near.push([Math.hypot(q[0] - n.p[0], q[1] - n.p[1], q[2] - n.p[2]), j]); }
+  near.sort((a, b) => a[0] - b[0]);
+  for (const [len, j] of near.slice(0, 5)) if (len < cell && !n.next.includes(j)) {
+    n.next.push(j); nodes[j].next.push(i); put(n.p, n, 1); put(nodes[j].p, nodes[j], 1); }
+});
+const byZone = ZONES.map((_, z) => nodes.map((n, i) => i).filter(i => nodes[i].zone === z));
+const fiber = (n, t) => {                   // courbe du noyau vers un neurone
+  const b = Math.sin(t * Math.PI) * .09, s = .17 + .83 * t;
+  return [n.p[0] * s + b * Math.sin(n.seed * 40), n.p[1] * s + b * Math.cos(n.seed * 55), n.p[2] * s + b * Math.sin(n.seed * 70)];
+};
+nodes.forEach((n, i) => { if (i % 4) return;
+  for (let k = 0; k < 7; k++) { put(fiber(n, k / 7), n, .55); put(fiber(n, (k + 1) / 7), n, .55); } });
+
+// Impulsions : du noyau vers la zone, puis de neurone en neurone.
+const pulses = [];
+function burst(zone, count) {
+  for (let i = 0; i < count && pulses.length < 360; i++) {
+    const list = byZone[zone < 0 ? Math.random() * 4 | 0 : zone], to = list[Math.random() * list.length | 0];
+    pulses.push({to, from: -1, t: -Math.random() * .7, hops: 3 + Math.random() * 7 | 0, rgb: ZONES[nodes[to].zone].rgb});
+  }
+}
+
+// ---------- WebGL ----------
+const canvas = $('view'), gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
+const ZONE_GLSL = `uniform vec4 uAct; uniform vec4 uWave[8]; uniform float uTime, uEnergy;
+const vec3 C[4] = vec3[4](${ZONES.map(z => `vec3(${z.rgb.map(v => v.toFixed(3))})`)});
+float lit(vec3 p, float zone){ float r = length(p), s = 0.;
+  for(int i=0;i<8;i++){ float hit = uWave[i].y < 0. || abs(uWave[i].y - zone) < .5 ? 1. : .12, d = (r - uWave[i].x) * 7.;
+    s += uWave[i].z * hit * exp(-d*d); } return s; }`;
+const SHADERS = {
+  line: [`layout(location=0) in vec3 p; layout(location=1) in vec3 m; uniform mat4 uM; uniform float uDist; out vec3 c; ${ZONE_GLSL}
+    void main(){ gl_Position = uM * vec4(p,1.); int z = int(m.x + .5);
+      float fade = clamp(1.9 - (gl_Position.w - uDist + .7) * .75, .25, 1.6), breath = .8 + .2 * sin(uTime * 1.3 + m.y * 6.28);
+      float w = lit(p, m.x);
+      c = C[z] * m.z * fade * (.15 * breath + .06 * uEnergy + .4 * uAct[z] + .75 * w) + vec3(.2) * w * w * m.z; }`,
+    `in vec3 c; out vec4 o; void main(){ o = vec4(c,1.); }`],
+  dot: [`layout(location=0) in vec3 p; layout(location=1) in vec4 m; uniform mat4 uM; uniform float uSize; out vec3 c;
+    void main(){ gl_Position = uM * vec4(p,1.); gl_PointSize = m.w * uSize / gl_Position.w; c = m.rgb; }`,
+    `in vec3 c; out vec4 o; void main(){ float d = length(gl_PointCoord - .5) * 2.;
+      if(d > 1.) discard; o = vec4(c * pow(1. - d, 2.2) + vec3(.9) * smoothstep(.24, .04, d), 1.); }`],
+  core: [`layout(location=0) in vec2 p; uniform vec2 uAt, uScale; out vec2 v;
+    void main(){ v = p; gl_Position = vec4(uAt + p * uScale, 0., 1.); }`,
+    `in vec2 v; out vec4 o; uniform vec3 uColor; uniform float uTime, uEnergy;
+    void main(){ float d = length(v) * 2.6, a = atan(v.y, v.x), e = uEnergy;
+      float n = sin(a*7. + uTime*1.7)*.5 + sin(a*13. - uTime*2.6)*.3 + sin(a*23. + uTime*4.)*.2;
+      float r = 1. + n * (.02 + .05 * e), k = abs(d - r);
+      float ring = smoothstep(.075, .0, k) * 1.15 + exp(-k * 7.) * (.45 + .45 * e);
+      float inside = smoothstep(1., .0, d) * (.1 + .3 * e), halo = exp(-d * 1.5) * .35 * e;
+      float edge = smoothstep(2.6, 1.5, d);
+      o = vec4((uColor * (ring + inside + halo) + vec3(.55) * smoothstep(.04, .0, k)) * edge, 1.); }`],
+};
+function program([vs, fs]) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  const cache = {}; return {p, u: n => n in cache ? cache[n] : cache[n] = gl.getUniformLocation(p, n)};
+}
+function mesh(data, sizes, usage) {
+  const vao = gl.createVertexArray(), buf = gl.createBuffer(), stride = sizes.reduce((a, b) => a + b) * 4;
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+  sizes.reduce((off, n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, off); return off + n * 4; }, 0);
+  return {vao, buf};
+}
+let P, lines, dots, quad;
+const lineData = new Float32Array(line), dotData = new Float32Array(900 * 7);
+function setup() {
+  P = Object.fromEntries(Object.entries(SHADERS).map(([k, s]) => [k, program(s)]));
+  lines = mesh(lineData, [3, 3], gl.STATIC_DRAW);
+  dots = mesh(dotData, [3, 4], gl.DYNAMIC_DRAW);
+  quad = mesh(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), [2], gl.STATIC_DRAW);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(.003, .007, .025, 1);
+}
+
+// ---------- Caméra ----------
+let yaw = 1.25, pitch = .16, zoom = 1, spin = 0, clock = 0, last = 0;
+const fingers = new Map();
+const setZoom = z => zoom = Math.min(2.4, Math.max(.6, z));
+const turn = (dx, dy) => { yaw += dx; pitch = Math.min(1.3, Math.max(-1.3, pitch + dy)); };
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); });
+canvas.addEventListener('pointermove', e => {
+  const old = fingers.get(e.pointerId); if (!old) return;
+  const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const before = fingers.size === 2 ? gap() : 0;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (before) setZoom(zoom * gap() / before);
+  else if (fingers.size === 1) { spin = (e.clientX - old[0]) * .006; turn(spin, (e.clientY - old[1]) * .006); }
+});
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => fingers.delete(e.pointerId));
+canvas.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * .001)); }, {passive: false});
+canvas.addEventListener('keydown', e => {
+  const move = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, -.12], ArrowDown: [0, .12]}[e.key];
+  if (move) { turn(...move); e.preventDefault(); }
+  if (e.key === '+') setZoom(zoom * 1.1);
+  if (e.key === '-') setZoom(zoom / 1.1);
+});
+
+// ---------- Image par image ----------
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (ms - last) / 1000 || 0); last = ms; clock += dt;
+  const ease = 1 - Math.exp(-dt * 3), busy = new Set(running.values());
+  energy += (goal - energy) * ease;
+  core = core.map((v, i) => v + (coreGoal[i] - v) * ease);
+  act.forEach((v, z) => { act[z] = v + ((busy.has(z) ? .75 : 0) - v) * (1 - Math.exp(-dt * 1.4)); rows[z].style.setProperty('--a', act[z].toFixed(2)); });
+  waves = waves.filter(w => (w.t += dt * 1.1) < 1.7);
+  if (quietAt && clock > quietAt) { quietAt = 0; say('En veille', 'Prêt pour la suite'); mood(.15); }
+  if (Math.random() < dt * (2 + energy * 22)) burst(busy.size ? [...busy][Math.random() * busy.size | 0] : -1, 1);
+  if (!gl || gl.isContextLost()) return;
+
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!fingers.size) { spin *= Math.exp(-dt * 3); yaw += spin * dt * 30 + (calm.matches ? 0 : dt * (.07 + .1 * energy)); }
+
+  const asp = W / H, f = 2.05, dist = 3.3 * Math.max(1, .86 / asp) / zoom, lift = .17;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch), near = .05, far = 30;
+  const R = [[cy, 0, sy], [sx * sy, cx, -sx * cy], [-cx * sy, sx, cx * cy]];
+  const M = new Float32Array(16);
+  for (let c = 0; c < 3; c++) {
+    M[c * 4] = R[0][c] * f / asp; M[c * 4 + 1] = R[1][c] * f - R[2][c] * lift;
+    M[c * 4 + 2] = -R[2][c] * (far + near) / (far - near); M[c * 4 + 3] = -R[2][c];
+  }
+  M[13] = lift * dist; M[14] = dist * (far + near) / (far - near) - 2 * far * near / (far - near); M[15] = dist;
+
+  gl.useProgram(P.line.p);
+  gl.uniformMatrix4fv(P.line.u('uM'), false, M); gl.uniform4fv(P.line.u('uAct'), act);
+  gl.uniform1f(P.line.u('uTime'), clock); gl.uniform1f(P.line.u('uEnergy'), energy); gl.uniform1f(P.line.u('uDist'), dist);
+  const wv = new Float32Array(32);
+  waves.forEach((w, i) => wv.set([w.t, w.zone, w.strength * Math.max(0, 1 - w.t / 1.7), 0], i * 4));
+  gl.uniform4fv(P.line.u('uWave'), wv);
+  gl.bindVertexArray(lines.vao); gl.drawArrays(gl.LINES, 0, lineData.length / 6);
+
+  let n = 0;
+  const dot = (p, rgb, k, size) => { if (n < 900) dotData.set([...p, rgb[0] * k, rgb[1] * k, rgb[2] * k, size], n++ * 7); };
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const s = pulses[i], to = nodes[s.to]; s.t += dt * (s.from < 0 ? 1.5 : 5);
+    if (s.t >= 1) {
+      if (!s.hops-- || !to.next.length) { pulses.splice(i, 1); continue; }
+      s.from = s.to; s.to = to.next[Math.random() * to.next.length | 0]; s.t = 0;
+    }
+    if (s.t < 0) continue;
+    const end = nodes[s.to], a = s.from < 0 ? null : nodes[s.from].p;
+    dot(a ? a.map((v, k) => v + (end.p[k] - v) * s.t) : fiber(end, s.t), s.rgb, .9, .05);
+    if (!a) dot(fiber(end, Math.max(0, s.t - .05)), s.rgb, .4, .035);
+  }
+  for (const phase of agents.values())                       // sous-agents en orbite
+    for (let k = 0; k < 14; k++) { const a = phase + clock * .9 - k * .05, tilt = Math.sin(phase * 3) * .6;
+      dot([Math.cos(a) * 1.25, Math.sin(a) * tilt, Math.sin(a) * 1.25], CYAN, (1 - k / 14) * .9, k ? .07 * (1 - k / 16) : .16); }
+  gl.useProgram(P.dot.p); gl.uniformMatrix4fv(P.dot.u('uM'), false, M); gl.uniform1f(P.dot.u('uSize'), H * f / 2);
+  gl.bindVertexArray(dots.vao); gl.bindBuffer(gl.ARRAY_BUFFER, dots.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, dotData, 0, n * 7); gl.drawArrays(gl.POINTS, 0, n);
+
+  const size = .24 * 2.6 * (1 + .07 * energy * Math.sin(clock * 2.4)) * f / dist;
+  gl.useProgram(P.core.p); gl.uniform2f(P.core.u('uAt'), 0, lift); gl.uniform2f(P.core.u('uScale'), size / asp, size);
+  gl.uniform3fv(P.core.u('uColor'), core); gl.uniform1f(P.core.u('uTime'), clock); gl.uniform1f(P.core.u('uEnergy'), energy);
+  gl.bindVertexArray(quad.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------- Démo et direct ----------
+const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
+let demoTimer = 0, source = null;
+const DEMO = [
+  [0, {event: 'UserPromptSubmit'}], [1800, {event: 'PreToolUse', tool: 'Grep', id: 'a'}], [1500, {event: 'PostToolUse', tool: 'Grep', id: 'a'}],
+  [500, {event: 'PreToolUse', tool: 'Read', id: 'b', file: 'index.html'}], [1700, {event: 'PostToolUse', tool: 'Read', id: 'b'}],
+  [900, {event: 'PreToolUse', tool: 'Edit', id: 'c', file: 'app.js'}], [2100, {event: 'PostToolUse', tool: 'Edit', id: 'c'}],
+  [700, {event: 'PermissionRequest', tool: 'Bash'}], [2200, {event: 'PreToolUse', tool: 'Bash', id: 'd'}],
+  [2300, {event: 'PostToolUseFailure', tool: 'Bash', id: 'd'}], [1700, {event: 'SubagentStart', agent: 'x'}],
+  [700, {event: 'SubagentStart', agent: 'y'}], [1200, {event: 'PreToolUse', tool: 'WebSearch', id: 'e'}],
+  [2300, {event: 'PostToolUse', tool: 'WebSearch', id: 'e'}], [500, {event: 'SubagentStop', agent: 'x'}], [300, {event: 'SubagentStop', agent: 'y'}],
+  [700, {event: 'PreToolUse', tool: 'Bash', id: 'f'}], [1800, {event: 'PostToolUse', tool: 'Bash', id: 'f'}], [900, {event: 'Stop'}], [5000, null],
+];
+function reset() {
+  running.clear(); agents.clear(); waves = []; act.fill(0); counts.fill(0); quietAt = 0;
+  rows.forEach(r => r.querySelector('b').textContent = 0); mood(.15);
+}
+function step(i) {
+  const [wait, e] = DEMO[i];
+  demoTimer = setTimeout(() => { if (e) react(e); step((i + 1) % DEMO.length); }, wait);
+}
+const idle = () => source?.readyState === 1 ? say('En veille', 'Connecté. Parle à Claude Code pour le réveiller.')
+  : say('Hors ligne', local ? 'Le serveur est arrêté. Lance : python neural_core.py start' : 'Cette page seule ne montre que la démo.');
+function demo(on) {
+  clearTimeout(demoTimer); demoTimer = 0; reset();
+  $('demo').textContent = on ? 'Arrêter la démo' : 'Voir la démo'; $('demo').setAttribute('aria-pressed', on);
+  document.querySelector('h1').textContent = on ? 'Neural Core, démo' : 'Neural Core';
+  if (on) step(0); else idle();
+}
+$('demo').onclick = () => demo(!demoTimer);
+if (local) {
+  source = new EventSource('/events');
+  source.onopen = source.onerror = () => { if (!demoTimer) { reset(); idle(); } };
+  source.onmessage = m => { if (demoTimer) demo(false); react(JSON.parse(m.data)); };   // le direct passe avant la démo
+}
+if (gl) {
+  setup();
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', setup);
+} else $('detail').style.color = '#ffb35c';
+if (!local) demo(true);
+requestAnimationFrame(frame);
+if (!gl) say('3D indisponible', 'Active l’accélération graphique dans ton navigateur.');
+}
+</script>
+</body>
+</html>
